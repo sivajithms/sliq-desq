@@ -26,4 +26,24 @@ describe('services/slaService', () => {
     expect(repo.flagAndNotifyOverdueTickets).toHaveBeenCalledWith(25);
     expect(result).toEqual(sample);
   });
+
+  it('uses default batch size 50 and handles empty batches', async () => {
+    const repo: SlaRepository = {
+      flagAndNotifyOverdueTickets: vi.fn().mockResolvedValue([]),
+    };
+    const service = new SlaService(repo);
+    const result = await service.processOverdueTickets();
+
+    expect(repo.flagAndNotifyOverdueTickets).toHaveBeenCalledWith(50);
+    expect(result).toEqual([]);
+  });
+
+  it('propagates repository errors cleanly', async () => {
+    const repo: SlaRepository = {
+      flagAndNotifyOverdueTickets: vi.fn().mockRejectedValue(new Error('pg error')),
+    };
+    const service = new SlaService(repo);
+
+    await expect(service.processOverdueTickets()).rejects.toThrow('pg error');
+  });
 });

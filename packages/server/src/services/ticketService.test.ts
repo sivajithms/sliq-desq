@@ -295,4 +295,177 @@ describe('services/ticketService', () => {
     expect(publisher.commentCreated).toHaveBeenCalledWith('org-1', 't-1', comment);
     expect(publisher.ticketUpdated).toHaveBeenCalledWith('org-1', updatedTicket);
   });
+
+  it('lists tickets scoped to org and returns ticket detail with comments', async () => {
+    const dto = makeTicketDto();
+    const { ticketRepo, memberRepo } = createRepos({
+      list: vi.fn().mockResolvedValue({
+        items: [dto],
+        total: 1,
+        page: 2,
+        limit: 10,
+        totalPages: 1,
+      }),
+      findById: vi.fn().mockResolvedValue(dto),
+      listComments: vi.fn().mockResolvedValue([]),
+    });
+    const service = new TicketService(
+      ticketRepo,
+      memberRepo,
+      createPublisher(),
+      slaConfig,
+      () => fixedNow,
+    );
+
+    const list = await service.listTickets(viewerActor, {
+      status: 'open',
+      page: 2,
+      limit: 10,
+    });
+    expect(list.total).toBe(1);
+    expect(ticketRepo.list).toHaveBeenCalledWith('org-1', {
+      status: 'open',
+      page: 2,
+      limit: 10,
+    });
+
+    const detail = await service.getTicketDetail(viewerActor, 't-1');
+    expect(detail).toEqual({ ticket: dto, comments: [] });
+  });
+
+  it('sets null SLA for low/medium tickets and validates assignee membership', async () => {
+    const { ticketRepo, memberRepo } = createRepos(
+      {},
+      {
+        findActiveById: vi.fn().mockResolvedValue({
+          id: 'u-agent',
+          organizationId: 'org-1',
+          name: 'Adam',
+          email: 'agent@acme.test',
+          role: 'agent',
+          isActive: true,
+          createdAt: fixedNow.toISOString(),
+        }),
+      },
+    );
+    const service = new TicketService(
+      ticketRepo,
+      memberRepo,
+      createPublisher(),
+      slaConfig,
+      () => fixedNow,
+    );
+
+    await service.createTicket(adminActor, {
+      title: 'Low prio',
+      description: 'Minor',
+      priority: 'low',
+      assigneeId: 'u-agent',
+    });
+
+    expect(memberRepo.findActiveById).toHaveBeenCalledWith('org-1', 'u-agent');
+    expect(ticketRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ slaDueAt: null, assigneeId: 'u-agent' }),
+    );
+  });
+
+  it('returns 404 when updating or commenting on missing/cross-org ticket', async () => {
+    const { ticketRepo, memberRepo } = createRepos();
+    const service = new TicketService(
+      ticketRepo,
+      memberRepo,
+      createPublisher(),
+      slaConfig,
+      () => fixedNow,
+    );
+
+    await expect(
+      service.updateTicket(adminActor, 'missing', { status: 'in_progress' }),
+    ).rejects.toThrow(NotFoundError);
+    await expect(
+      service.addComment(adminActor, 'missing', { body: 'Hello' }),
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  it('updates priority SLA, validates assignee on update, and unassigns with null', async () => {
+    const state: TicketRecordState = {
+      id: 't-1',
+      organizationId: 'org-1',
+      status: 'open',
+      priority: 'medium',
+      assigneeId: null,
+      firstAgentResponseAt: null,
+      slaDueAt: null,
+      slaOverdueAt: null,
+      createdAt: fixedNow,
+    };
+    const { ticketRepo, memberRepo } = createRepos({
+      findStateById: vi.fn().mockResolvedValue(state),
+    });
+    const publisher = createPublisher();
+    const service = new TicketService(
+      ticketRepo,
+      memberRepo,
+      publisher,
+      slaConfig,
+      () => fixedNow,
+    );
+
+    await expect(
+      service.updateTicket(agentActor, 't-1', { assigneeId: 'other-org-user' }),
+    ).rejects.toThrow(BadRequestError);
+
+    await service.updateTicket(agentActor, 't-1', {
+      priority: 'high',
+      assigneeId: null,
+    });
+
+    expect(ticketRepo.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        organizationId: 'org-1',
+        ticketId: 't-1',
+        priority: 'high',
+        assigneeId: null,
+        slaDueAt: new Date('2026-01-01T12:02:00.000Z'),
+        slaOverdueAt: null,
+      }),
+    );
+    expect(publisher.ticketUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks viewers from commenting and returns 404 if repo returns null on mutation', async () => {
+    const openState: TicketRecordState = {
+      id: 't-1',
+      organizationId: 'org-1',
+      status: 'open',
+      priority: 'high',
+      assigneeId: null,
+      firstAgentResponseAt: null,
+      slaDueAt: new Date('2026-01-01T12:02:00.000Z'),
+      slaOverdueAt: null,
+      createdAt: fixedNow,
+    };
+    const { ticketRepo, memberRepo } = createRepos({
+      findStateById: vi.fn().mockResolvedValue(openState),
+      update: vi.fn().mockResolvedValue(null),
+      addCommentAndRecordFirstResponse: vi.fn().mockResolvedValue(null),
+    });
+    const service = new TicketService(
+      ticketRepo,
+      memberRepo,
+      createPublisher(),
+      slaConfig,
+      () => fixedNow,
+    );
+
+    await expect(
+      service.addComment(viewerActor, 't-1', { body: 'Not allowed' }),
+    ).rejects.toThrow(ForbiddenError);
+    await expect(
+      service.updateTicket(adminActor, 't-1', { status: 'in_progress' }),
+    ).rejects.toThrow(NotFoundError);
+    await expect(
+      service.addComment(adminActor, 't-1', { body: 'Deleted mid-flight' }),
+    ).rejects.toThrow(NotFoundError);
+  });
 });

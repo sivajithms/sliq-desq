@@ -36,8 +36,103 @@ const adminActor: AuthContext = {
 };
 
 const agentActor: AuthContext = { ...adminActor, userId: 'u-agent', role: 'agent' };
+const viewerActor: AuthContext = { ...adminActor, userId: 'u-viewer', role: 'viewer' };
 
 describe('services/memberService', () => {
+  it('lists members scoped to actor organization', async () => {
+    const repo = createMemberRepo();
+    const service = new MemberService(repo, createPublisher());
+
+    await service.listMembers(viewerActor);
+    expect(repo.listByOrg).toHaveBeenCalledWith('org-1');
+  });
+
+  it('hashes password, lowercases email, and emits memberChanged when adding a member', async () => {
+    const created = {
+      id: 'u-new',
+      organizationId: 'org-1',
+      name: 'Bob',
+      email: 'bob@acme.test',
+      role: 'agent' as const,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+    const repo = createMemberRepo({ createMember: vi.fn().mockResolvedValue(created) });
+    const publisher = createPublisher();
+    const service = new MemberService(repo, publisher);
+
+    const result = await service.addMember(adminActor, {
+      name: 'Bob',
+      email: 'BOB@acme.test',
+      role: 'agent',
+      password: 'Password123!',
+    });
+
+    expect(result).toEqual(created);
+    const saved = vi.mocked(repo.createMember).mock.calls[0]![0];
+    expect(saved.email).toBe('bob@acme.test');
+    expect(saved.passwordHash).not.toBe('Password123!');
+    expect(publisher.memberChanged).toHaveBeenCalledWith('org-1', {
+      action: 'added',
+      memberId: 'u-new',
+    });
+  });
+
+  it('maps duplicate email on addMember to 409 and rethrows unexpected errors', async () => {
+    const repo = createMemberRepo({
+      createMember: vi
+        .fn()
+        .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: '23505' }))
+        .mockRejectedValueOnce(new Error('connection lost')),
+    });
+    const service = new MemberService(repo, createPublisher());
+
+    await expect(
+      service.addMember(adminActor, {
+        name: 'Bob',
+        email: 'bob@acme.test',
+        role: 'viewer',
+        password: 'Password123!',
+      }),
+    ).rejects.toThrow(ConflictError);
+
+    await expect(
+      service.addMember(adminActor, {
+        name: 'Bob',
+        email: 'bob@acme.test',
+        role: 'viewer',
+        password: 'Password123!',
+      }),
+    ).rejects.toThrow('connection lost');
+  });
+
+  it('updates role and emits memberChanged on success', async () => {
+    const updated = {
+      id: 'u-agent',
+      organizationId: 'org-1',
+      name: 'Adam',
+      email: 'agent@acme.test',
+      role: 'admin' as const,
+      isActive: true,
+      createdAt: new Date().toISOString(),
+    };
+    const repo = createMemberRepo({
+      updateRole: vi.fn().mockResolvedValue({ status: 'updated', member: updated }),
+    });
+    const publisher = createPublisher();
+    const service = new MemberService(repo, publisher);
+
+    const result = await service.updateMemberRole(adminActor, 'u-agent', {
+      role: 'admin',
+    });
+
+    expect(result).toEqual(updated);
+    expect(publisher.memberChanged).toHaveBeenCalledWith('org-1', {
+      action: 'updated',
+      memberId: 'u-agent',
+    });
+  });
+
   it('blocks non-admins from adding, updating, or removing members', async () => {
     const service = new MemberService(createMemberRepo(), createPublisher());
 
@@ -50,7 +145,7 @@ describe('services/memberService', () => {
       }),
     ).rejects.toThrow(ForbiddenError);
     await expect(
-      service.updateMemberRole(agentActor, 'u-2', { role: 'admin' }),
+      service.updateMemberRole(viewerActor, 'u-2', { role: 'admin' }),
     ).rejects.toThrow(ForbiddenError);
     await expect(service.removeMember(agentActor, 'u-2')).rejects.toThrow(ForbiddenError);
   });
@@ -70,12 +165,16 @@ describe('services/memberService', () => {
     );
   });
 
-  it('returns 404 when targeting a member outside the org', async () => {
+  it('returns 404 when updating or removing a member outside the org', async () => {
     const repo = createMemberRepo({
+      updateRole: vi.fn().mockResolvedValue({ status: 'not_found' }),
       removeMember: vi.fn().mockResolvedValue({ status: 'not_found' }),
     });
     const service = new MemberService(repo, createPublisher());
 
+    await expect(
+      service.updateMemberRole(adminActor, 'other-org-user', { role: 'viewer' }),
+    ).rejects.toThrow(NotFoundError);
     await expect(service.removeMember(adminActor, 'other-org-user')).rejects.toThrow(
       NotFoundError,
     );

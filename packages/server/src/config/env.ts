@@ -1,7 +1,11 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
-dotenv.config();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Load repo-root .env even when npm runs workspace scripts with cwd=packages/server
+dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 
 const booleanString = z
   .enum(['true', 'false'])
@@ -14,7 +18,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1, 'DATABASE_URL is required')
-    .default('postgres://sliqdesk:sliqdesk_dev_password@localhost:5432/sliqdesk'),
+    .default('postgres://sliqdesk:sliqdesk_dev_password@localhost:5433/sliqdesk'),
   SESSION_COOKIE_NAME: z.string().min(1).default('sliqdesk_session'),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   COOKIE_SECURE: booleanString,

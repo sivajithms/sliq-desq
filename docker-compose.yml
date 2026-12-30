@@ -1,0 +1,83 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sliqdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sliqdesk_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-sliqdesk}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:-sliqdesk} -d ${POSTGRES_DB:-sliqdesk}',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: packages/server/Dockerfile
+    image: sliqdesk-server:local
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-sliqdesk}:${POSTGRES_PASSWORD:-sliqdesk_dev_password}@db:5432/${POSTGRES_DB:-sliqdesk}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-sliqdesk_session}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+      SEED_DEFAULT_PASSWORD: ${SEED_DEFAULT_PASSWORD:-Password123!}
+      SLA_HIGH_MINUTES: ${SLA_HIGH_MINUTES:-2}
+      SLA_URGENT_MINUTES: ${SLA_URGENT_MINUTES:-1}
+      SLA_POLL_INTERVAL_SECONDS: ${SLA_POLL_INTERVAL_SECONDS:-10}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: packages/server/Dockerfile
+    image: sliqdesk-server:local
+    command: ['node', 'packages/server/dist/worker/index.js']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-sliqdesk}:${POSTGRES_PASSWORD:-sliqdesk_dev_password}@db:5432/${POSTGRES_DB:-sliqdesk}
+      SLA_HIGH_MINUTES: ${SLA_HIGH_MINUTES:-2}
+      SLA_URGENT_MINUTES: ${SLA_URGENT_MINUTES:-1}
+      SLA_POLL_INTERVAL_SECONDS: ${SLA_POLL_INTERVAL_SECONDS:-10}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: packages/client/Dockerfile
+    ports:
+      - '${WEB_PORT:-3000}:80'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

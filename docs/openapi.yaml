@@ -1,0 +1,163 @@
+openapi: 3.1.0
+info:
+  title: SliqDesk API
+  version: 1.0.0
+  description: Multi-tenant support desk API with cookie-backed sessions, strict org isolation, RBAC, and SLA tracking.
+servers:
+  - url: http://localhost:3000
+    description: Docker Compose Nginx proxy (same-origin with SPA)
+  - url: http://localhost:4000
+    description: Direct API server (local dev)
+paths:
+  /api/health:
+    get:
+      summary: Health & database readiness check
+      responses:
+        '200':
+          description: Database connected
+        '503':
+          description: Database unavailable
+  /api/auth/signup:
+    post:
+      summary: Create a new organization and its Admin user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organizationName, name, email, password]
+              properties:
+                organizationName: { type: string, minLength: 2, maxLength: 120 }
+                name: { type: string, minLength: 2, maxLength: 100 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        '201': { description: Session cookie set; returns user and organization }
+        '409': { description: Email already in use }
+  /api/auth/login:
+    post:
+      summary: Authenticate and set httpOnly session cookie
+      responses:
+        '200': { description: Returns user and organization }
+        '401': { description: Invalid credentials }
+  /api/auth/logout:
+    post:
+      summary: Revoke active session and clear cookie
+      responses:
+        '204': { description: Logged out }
+  /api/auth/me:
+    get:
+      summary: Return the authenticated user and organization
+      responses:
+        '200': { description: Active session }
+        '401': { description: Unauthenticated }
+  /api/members:
+    get:
+      summary: List active members in the caller's organization
+      responses:
+        '200': { description: Member list }
+    post:
+      summary: Add a member with an initial password (Admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, role, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                role: { type: string, enum: [admin, agent, viewer] }
+                password: { type: string, minLength: 8 }
+      responses:
+        '201': { description: Member created }
+        '403': { description: Admin role required }
+        '409': { description: Email already active }
+  /api/members/{id}:
+    patch:
+      summary: Change a member's role (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated member }
+        '404': { description: Not found (or belongs to another org) }
+        '409': { description: Cannot demote last remaining admin }
+    delete:
+      summary: Soft-remove member, revoke sessions, unassign active tickets (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Member removed }
+        '404': { description: Not found (or belongs to another org) }
+        '409': { description: Cannot remove last remaining admin }
+  /api/tickets:
+    get:
+      summary: List paginated tickets in the caller's organization
+      parameters:
+        - in: query
+          name: status
+          schema: { type: string, enum: [open, in_progress, resolved, closed] }
+        - in: query
+          name: priority
+          schema: { type: string, enum: [low, medium, high, urgent] }
+        - in: query
+          name: assigneeId
+          schema: { type: string, description: "UUID or 'unassigned'" }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Paginated ticket list }
+    post:
+      summary: Create a ticket (Admin or Agent)
+      responses:
+        '201': { description: Created ticket }
+        '400': { description: Invalid input or assignee not in organization }
+        '403': { description: Viewers cannot create tickets }
+  /api/tickets/{id}:
+    get:
+      summary: Get ticket detail and comments
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ticket and comments }
+        '404': { description: Not found (or belongs to another org) }
+    patch:
+      summary: Update status, priority, or assignee (Admin any active; Agent own/unassigned)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Updated ticket }
+        '403': { description: Permission denied }
+        '404': { description: Not found (or belongs to another org) }
+        '409': { description: Ticket closed or invalid status transition }
+  /api/tickets/{id}/comments:
+    post:
+      summary: Add a comment (Admin or Agent on non-closed ticket)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201': { description: Comment created; marks first agent response if unset }
+        '403': { description: Viewers cannot add comments }
+        '404': { description: Not found (or belongs to another org) }
+        '409': { description: Ticket is closed }

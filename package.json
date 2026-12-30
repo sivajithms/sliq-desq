@@ -1,0 +1,37 @@
+{
+  "name": "sliqdesk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "packages/server",
+    "packages/client"
+  ],
+  "scripts": {
+    "build": "npm run build -w @sliqdesk/shared && npm run build -w @sliqdesk/server && npm run build -w @sliqdesk/client",
+    "build:shared": "npm run build -w @sliqdesk/shared",
+    "build:server": "npm run build -w @sliqdesk/shared && npm run build -w @sliqdesk/server",
+    "build:client": "npm run build -w @sliqdesk/shared && npm run build -w @sliqdesk/client",
+    "typecheck": "npm run typecheck -w @sliqdesk/shared && npm run typecheck -w @sliqdesk/server && npm run typecheck -w @sliqdesk/client",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint packages",
+    "format": "prettier --write \"packages/**/*.{ts,tsx,css,json}\" \"*.{mjs,json}\"",
+    "format:check": "prettier --check \"packages/**/*.{ts,tsx,css,json}\" \"*.{mjs,json}\"",
+    "dev:server": "npm run build -w @sliqdesk/shared && npm run dev -w @sliqdesk/server",
+    "dev:worker": "npm run build -w @sliqdesk/shared && npm run dev:worker -w @sliqdesk/server",
+    "dev:client": "npm run dev -w @sliqdesk/client"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.18",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0",
+    "vitest": "^2.1.8"
+  }
+}

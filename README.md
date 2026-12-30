@@ -63,6 +63,8 @@ npm run typecheck      # Strict TypeScript checks across all packages
 npm run build          # Production builds for shared, server, and client
 ```
 
+A Husky pre-commit hook (`.husky/pre-commit`) automatically runs `lint-staged` (ESLint + Prettier on staged files) and `npm test` before each commit.
+
 ### How to Trigger an SLA Alert
 
 Default SLA limits are intentionally short for quick review:

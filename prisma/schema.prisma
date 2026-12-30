@@ -1,0 +1,86 @@
+// Read-only introspection schema for Prisma Studio visualization.
+// SliqDesk's runtime database access and migrations remain in packages/server/src/db.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model organizations {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  slug       String    @unique
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  tickets    tickets[]
+  users      users[]
+}
+
+model users {
+  id                                    String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id                       String     @db.Uuid
+  name                                  String
+  email                                 String
+  password_hash                         String
+  role                                  String
+  removed_at                            DateTime?  @db.Timestamptz(6)
+  created_at                            DateTime   @default(now()) @db.Timestamptz(6)
+  organizations                         organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  sessions                              sessions[]
+  comments                              comments[]
+  tickets_tickets_assignee_idTousers    tickets[]  @relation("tickets_assignee")
+  tickets_tickets_created_byTousers     tickets[]  @relation("tickets_creator")
+
+  @@unique([organization_id, id])
+}
+
+model sessions {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id String   @db.Uuid
+  user_id         String   @db.Uuid
+  token_hash      String   @unique
+  expires_at      DateTime @db.Timestamptz(6)
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  users           users    @relation(fields: [organization_id, user_id], references: [organization_id, id], onDelete: Cascade)
+}
+
+model tickets {
+  id                       String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id          String        @db.Uuid
+  title                    String
+  description              String
+  status                   String        @default("open")
+  priority                 String        @default("medium")
+  assignee_id              String?       @db.Uuid
+  created_by               String        @db.Uuid
+  first_agent_response_at  DateTime?     @db.Timestamptz(6)
+  sla_due_at               DateTime?     @db.Timestamptz(6)
+  sla_overdue_at           DateTime?     @db.Timestamptz(6)
+  created_at               DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime      @default(now()) @db.Timestamptz(6)
+  organizations            organizations @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+  users_assignee           users?        @relation("tickets_assignee", fields: [organization_id, assignee_id], references: [organization_id, id])
+  users_creator            users         @relation("tickets_creator", fields: [organization_id, created_by], references: [organization_id, id])
+  comments                 comments[]
+
+  @@unique([organization_id, id])
+}
+
+model comments {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id String   @db.Uuid
+  ticket_id       String   @db.Uuid
+  author_id       String   @db.Uuid
+  body            String
+  created_at      DateTime @default(now()) @db.Timestamptz(6)
+  tickets         tickets  @relation(fields: [organization_id, ticket_id], references: [organization_id, id], onDelete: Cascade)
+  users           users    @relation(fields: [organization_id, author_id], references: [organization_id, id])
+}
+
+model schema_migrations {
+  filename   String   @id
+  applied_at DateTime @default(now()) @db.Timestamptz(6)
+}

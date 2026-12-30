@@ -18,6 +18,16 @@ Then open **http://localhost:3000**.
 
 To customize ports, passwords, or SLA timings, copy `.env.example` to `.env` and adjust values before running Compose.
 
+### Visualize the Database with Prisma Studio (Optional)
+
+Prisma CLI is installed only as a root `devDependency` for inspecting the database locally (runtime queries and migrations remain pure parameterized `pg` SQL in `packages/server/src/db`):
+
+```bash
+npm run db:studio
+```
+
+Make sure `DATABASE_URL` in `.env` points to the PostgreSQL instance you want to inspect, then open **http://localhost:5555**.
+
 ### Seeded Logins
 
 On startup (`SEED_ON_STARTUP=true`), SliqDesk idempotently seeds **2 organizations** with 1 user per role and sample tickets.

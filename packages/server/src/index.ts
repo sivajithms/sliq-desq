@@ -68,8 +68,8 @@ async function main(): Promise<void> {
   });
   await pgListener.start();
 
-  server.listen(env.PORT, () => {
-    console.log(`[api] SliqDesk server listening on http://localhost:${env.PORT}`);
+  server.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`[api] SliqDesk server listening on http://0.0.0.0:${env.PORT}`);
   });
 
   const shutdown = async (signal: string): Promise<void> => {

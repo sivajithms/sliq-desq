@@ -11,23 +11,12 @@ SliqDesk is a multi-tenant support desk SaaS built with **TypeScript**, **Node.j
 From a fresh clone, no manual edits or `.env` copy are required (every variable in `docker-compose.yml` has a working default):
 
 ```bash
-docker compose up --build
+docker compose up
 ```
 
 Then open **http://localhost:3000**.
 
 To customize ports, passwords, or SLA timings, copy `.env.example` to `.env` and adjust values before running Compose.
-
-### Visualize the Database with Prisma Studio (Optional)
-
-Prisma CLI is installed only as a root `devDependency` for inspecting the database locally (runtime queries and migrations remain pure parameterized `pg` SQL in `packages/server/src/db`):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
-npm run db:studio
-```
-
-Make sure `DATABASE_URL` in `.env` points to the exposed port (default `localhost:5433`), then open **http://localhost:5555**. (Default `docker compose up` intentionally does not bind a Postgres port to the host, avoiding port conflicts on fresh machines.)
 
 ### Seeded Logins
 
@@ -52,6 +41,13 @@ cp .env.example .env   # ensure PostgreSQL is running and matches DATABASE_URL
 npm run dev:server     # Express API + Socket.IO on http://localhost:4000
 npm run dev:worker     # SLA background worker (separate terminal)
 npm run dev:client     # Vite dev server on http://localhost:5173 (proxies /api & /socket.io)
+```
+
+Optional — inspect the database visually with Prisma Studio (`prisma` CLI devDependency only; runtime uses `pg`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+npm run db:studio      # http://localhost:5555 (uses DATABASE_URL from .env)
 ```
 
 ### Tests, Lint, Format & Build

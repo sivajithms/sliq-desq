@@ -1,0 +1,6 @@
+# Optional override to expose PostgreSQL to the host for local dev (npm run dev:server / npm run db:studio).
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+services:
+  db:
+    ports:
+      - '${POSTGRES_PORT:-5433}:5432'

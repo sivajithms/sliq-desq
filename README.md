@@ -23,10 +23,11 @@ To customize ports, passwords, or SLA timings, copy `.env.example` to `.env` and
 Prisma CLI is installed only as a root `devDependency` for inspecting the database locally (runtime queries and migrations remain pure parameterized `pg` SQL in `packages/server/src/db`):
 
 ```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
 npm run db:studio
 ```
 
-Make sure `DATABASE_URL` in `.env` points to the PostgreSQL instance you want to inspect, then open **http://localhost:5555**.
+Make sure `DATABASE_URL` in `.env` points to the exposed port (default `localhost:5433`), then open **http://localhost:5555**. (Default `docker compose up` intentionally does not bind a Postgres port to the host, avoiding port conflicts on fresh machines.)
 
 ### Seeded Logins
 
@@ -207,7 +208,7 @@ All errors share a consistent envelope: `{ "error": { "code": "...", "message": 
 ## 8. AI Usage
 
 - **Tool used**: Antigravity (AI coding assistant) with workspace-local `research`, `plan`, and `implement` skills defined in `.agents/skills/`.
-- **What it was used for**: Extracting structured requirements from the assignment PDF, planning the SOLID/DRY monorepo architecture, scaffolding shared contracts/backend/worker/React UI/Docker configs, writing Vitest unit tests, and drafting OpenAPI + README docs.
+- **What it was used for**: Extracting structured requirements, planning the SOLID/DRY monorepo architecture, scaffolding shared contracts/backend/worker/React UI/Docker configs, writing Vitest unit tests, and drafting OpenAPI + README docs.
 - **Suggestion corrected/rejected**:
   1. An initial thought of running the SLA worker as an in-process `setInterval` inside `api` was replaced with a separate `worker` container using `FOR UPDATE SKIP LOCKED` + transactional `pg_notify`, decoupling background polling from API restarts while keeping zero extra infrastructure (no Redis).
   2. During planning, we caught that a separate `worker` container cannot emit directly to Socket.IO clients connected to the `api` container; Postgres `LISTEN/NOTIFY` was introduced cleanly as the bridge.
